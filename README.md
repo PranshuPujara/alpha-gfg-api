@@ -7,6 +7,18 @@ Unofficial, self-hostable REST API for **GeeksforGeeks practice**: problem of th
 - Node ≥ 20, Express 5, **one runtime dependency**, native `fetch`, `node:test`.
 - Per-IP rate limiting, TTL cache with **stale-if-error**, single-flight loading, bounded upstream concurrency, retries with jittered backoff, bot-protection detection, request IDs, ETag/304, CORS, OpenAPI.
 
+## Live demo & one-click deploy
+- **Base URL:** `https://gfg-api-ibcb.onrender.com` ([`/daily`](https://gfg-api-ibcb.onrender.com/daily) · [`/openapi.json`](https://gfg-api-ibcb.onrender.com/openapi.json) · [`/health`](https://gfg-api-ibcb.onrender.com/health))
+- Free-tier Render instances sleep after inactivity (expect a 15–30 s cold start). For production traffic, self-host your own instance:
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/PranshuPujara/alpha-gfg-api)
+
+```js
+const res = await fetch('https://gfg-api-ibcb.onrender.com/problems?difficulty=easy&page=1');
+const { data } = await res.json();
+console.log(data.total, data.results[0].title);
+```
+
 ## Quick start
 ```bash
 npm install
@@ -66,13 +78,11 @@ See [`.env.example`](.env.example): port, trust proxy, rate limit, upstream time
 ## What is verified, and what is not
 **Verified by automated tests (no network):** all normalizers (against fixtures), cache semantics, validation, the HTTP client's behaviour under 5xx / 429 / timeouts / connection refused / bot-protection HTML / malformed JSON / concurrency limits, every route end-to-end against a local fake GFG, catalog crawl incl. partial and blocked cases, rate limiting, ETag/304, OpenAPI ↔ routes parity.
 
-**Verified once by reading live GFG (2026-11-27), GET only:** the shapes of the POTD, problem list (+ `difficulty[]`, `category[]`, `company[]`, `sortBy` filters), problem detail and profile responses. See `test/fixtures/README.md` for exactly which fixture values are real vs reconstructed.
+**Verified live via `npm run smoke` (2026-12-04, local & Render):** all 13 smoke checks pass — `/daily`, `/problems` (and filters), `/problems/:slug`, `/random`, `/users/:handle`, `/users/:handle/streak`, non-existent user `404 USER_NOT_FOUND`, `/users/:handle/solved`, `/users/:handle/stats`, `/search`, `/topics`, and `/companies`.
 
 **NOT verified — treat as assumptions:**
-- `/users/:handle/solved` and `/stats` call a `POST` endpoint whose response nesting could not be inspected; the parser is deliberately tolerant and the routes are flagged experimental.
-- How GFG signals a *non-existent user* (assumed: empty/missing `data` or HTTP 404). `npm run smoke` reports it.
+- `/users/:handle/solved` and `/stats` call a `POST` endpoint whose full nesting across different accounts may vary; the parser is deliberately tolerant and the routes remain flagged experimental.
 - Behaviour of multiple `topics`/`companies` values together is whatever GFG does (not documented).
-- Whether GFG challenges requests from your hosting provider's IPs. Run `npm run smoke` from the deployed environment (`--base https://…`).
 - No POTD history, contests or ratings: no public endpoint was found.
 
 ## Project layout
