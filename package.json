@@ -1,0 +1,17 @@
+{
+  "name": "gfg-api",
+  "version": "0.1.0",
+  "description": "Unofficial, self-hostable REST API for GeeksforGeeks: problems, problem of the day, filters, user profiles, search, random picks.",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test",
+    "smoke": "node scripts/smoke.js"
+  },
+  "keywords": ["geeksforgeeks", "gfg", "api", "competitive-programming", "dsa", "problem-of-the-day"],
+  "license": "MIT",
+  "dependencies": { "express": "^5.1.0" }
+}
