@@ -2,7 +2,7 @@ import { Cache, withTtl } from '../http/cache.js';
 import { E } from '../errors.js';
 import { endpoints } from './endpoints.js';
 import { Catalog } from './catalog.js';
-import { normalizeProblemsPage, normalizeDaily, normalizeProblemDetail, normalizeProfile, extractSolved, problemUrl } from './normalize.js';
+import { normalizeProblemsPage, normalizeDaily, normalizeProblemDetail, normalizeProfile, extractSolved, difficultyOf, problemUrl } from './normalize.js';
 
 /** Business logic: one method per endpoint. Every method returns { data, cache, meta? }. */
 export class GfgService {
@@ -82,7 +82,17 @@ export class GfgService {
       return extractSolved(data, handle);
     });
   }
-  async solved(handle) { const r = await this._solved(handle); return { data: r.value, cache: r.cache, meta: { experimental: true } }; }
+  async solved(handle, { limit = null, difficulty = [] } = {}) {
+    const r = await this._solved(handle);
+    let problems = r.value.problems;
+    if (difficulty.length) {
+      const want = new Set(difficulty.map((c) => difficultyOf(null, c)).filter(Boolean));
+      problems = problems.filter((p) => want.has(p.difficulty));
+    }
+    const total = problems.length;
+    if (limit !== null) problems = problems.slice(0, limit);
+    return { data: { ...r.value, total, problems }, cache: r.cache, meta: { experimental: true } };
+  }
 
   /** profile + (best-effort) solved-by-difficulty. The experimental half failing must not break the stable half. */
   async stats(handle) {

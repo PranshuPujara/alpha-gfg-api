@@ -29,8 +29,24 @@ export function createApp({ config, service, log = () => {}, startedAt = Date.no
   const routes = buildRoutes(service);
   const openapi = buildOpenApi(routes, { version: VERSION });
 
-  app.get('/', (req, res) => res.json({ name: 'gfg-api', version: VERSION, unofficial: true, docs: '/openapi.json', health: '/health', endpoints: routes.map((r) => `GET ${r.path}`) }));
+  app.get('/', (req, res) => res.json({ name: 'gfg-api', version: VERSION, unofficial: true, docs: '/openapi.json', docsUi: '/docs', health: '/health', endpoints: routes.map((r) => `GET ${r.path}`) }));
   app.get('/openapi.json', (req, res) => res.json(openapi));
+  app.get('/docs', (req, res) => {
+    res.type('html').send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>gfg-api — API Docs</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>SwaggerUIBundle({ url: '/openapi.json', dom_id: '#swagger-ui' });</script>
+</body>
+</html>`);
+  });
   app.get('/health', async (req, res, next) => {
     try {
       const body = { status: 'ok', version: VERSION, uptimeSeconds: Math.round((Date.now() - startedAt) / 1000), upstream: service.up.stats, cacheEntries: service.cache.size, catalog: service.catalog.status().state };

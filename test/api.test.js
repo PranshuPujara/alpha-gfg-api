@@ -59,6 +59,8 @@ test('users: profile, streak, not-found (empty data and 404), validation', withS
 
 test('users solved/stats are flagged experimental and degrade gracefully', withStack({}, async (s) => {
   const so = await s.get('/users/sara/solved'); assert.equal(so.status, 200); assert.equal(so.body.meta.experimental, true); assert.equal(so.body.data.total, 2);
+  const soLim = await s.get('/users/sara/solved?limit=1'); assert.equal(soLim.status, 200); assert.equal(soLim.body.data.total, 2); assert.equal(soLim.body.data.problems.length, 1);
+  const soDiff = await s.get('/users/sara/solved?difficulty=easy'); assert.equal(soDiff.status, 200); assert.equal(soDiff.body.data.total, 1); assert.equal(soDiff.body.data.problems[0].difficulty, 'Easy');
   const st = await s.get('/users/sara/stats'); assert.equal(st.body.meta.experimental, true); assert.deepEqual(st.body.data.solvedByDifficulty, { Basic: 1, Easy: 1 }); assert.deepEqual(st.body.data.warnings, []);
   isErr(await s.get('/users/missing_user/solved'), 404, 'USER_NOT_FOUND');
   // the experimental half breaks (GFG rejects the POST) → stats still answers from the stable profile
@@ -127,7 +129,9 @@ test('inbound rate limit: 429 RATE_LIMITED with Retry-After; /health is exempt',
 }));
 
 test('ops: root, health, deep health, 404, CORS, request-id passthrough, ETag', withStack({}, async (s) => {
-  const root = await s.get('/'); assert.equal(root.body.name, 'gfg-api'); assert.ok(root.body.endpoints.includes('GET /daily'));
+  const root = await s.get('/'); assert.equal(root.body.name, 'gfg-api'); assert.ok(root.body.endpoints.includes('GET /daily')); assert.equal(root.body.docsUi, '/docs');
+  const docsRes = await fetch(s.base + '/docs'); const docsHtml = await docsRes.text();
+  assert.equal(docsRes.status, 200); assert.match(docsRes.headers.get('content-type') || '', /text\/html/); assert.match(docsHtml, /\/openapi\.json/);
   const h = await s.get('/health'); assert.equal(h.body.status, 'ok'); assert.equal(s.fake.log.length, 0, 'plain /health never calls GFG');
   const deep = await s.get('/health?deep=1'); assert.equal(deep.body.upstreamProbe.ok, true);
   isErr(await s.get('/nope'), 404, 'ROUTE_NOT_FOUND');

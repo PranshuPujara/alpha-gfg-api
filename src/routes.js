@@ -1,4 +1,4 @@
-import { intParam, enumParam, handleParam, slugParam, queryText, problemFilters } from './validate.js';
+import { intParam, enumParam, handleParam, slugParam, queryText, problemFilters, difficultyParam } from './validate.js';
 
 const P = {
   page: { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 1000, default: 1 }, description: 'Page number (GFG pages hold ~30 problems).' },
@@ -9,6 +9,7 @@ const P = {
   q: { name: 'q', in: 'query', required: true, schema: { type: 'string', maxLength: 100 }, example: 'subarray sum' },
   qOpt: { name: 'q', in: 'query', schema: { type: 'string', maxLength: 100 }, description: 'Free text; omit to browse by filters only.' },
   limit: { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } },
+  solvedLimit: { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 500 }, description: 'Optional max number of solved problems to return.' },
   handle: { name: 'handle', in: 'path', required: true, schema: { type: 'string' }, example: 'gfg' },
   slug: { name: 'slug', in: 'path', required: true, schema: { type: 'string' }, example: 'subarray-with-given-sum-1587115621' },
 };
@@ -28,7 +29,8 @@ export function buildRoutes(svc) {
     { path: '/catalog/status', tag: 'Catalog', summary: 'State of the in-memory catalog (warming/ready/partial)', cc: 0, handler: () => svc.catalogStatus() },
     { path: '/users/:handle', tag: 'Users', summary: 'Public profile: score, solved count, streaks, institute', cc: 60, params: [P.handle], handler: ({ params }) => svc.user(handleParam(params.handle)) },
     { path: '/users/:handle/streak', tag: 'Users', summary: 'POTD streaks only', cc: 60, params: [P.handle], handler: ({ params }) => svc.streak(handleParam(params.handle)) },
-    { path: '/users/:handle/solved', tag: 'Users', experimental: true, summary: 'EXPERIMENTAL – problems the user solved (upstream shape unverified)', cc: 60, params: [P.handle], handler: ({ params }) => svc.solved(handleParam(params.handle)) },
+    { path: '/users/:handle/solved', tag: 'Users', experimental: true, summary: 'EXPERIMENTAL – problems the user solved (upstream shape unverified)', cc: 60, params: [P.handle, P.solvedLimit, P.difficulty],
+      handler: ({ params, query: q }) => svc.solved(handleParam(params.handle), { limit: q.limit === undefined || q.limit === '' ? null : intParam(q.limit, { name: 'limit', min: 1, max: 500 }), difficulty: difficultyParam(q.difficulty) }) },
     { path: '/users/:handle/stats', tag: 'Users', experimental: true, summary: 'EXPERIMENTAL – profile + solved-by-difficulty (degrades gracefully)', cc: 60, params: [P.handle], handler: ({ params }) => svc.stats(handleParam(params.handle)) },
   ];
 }
