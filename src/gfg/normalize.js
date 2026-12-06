@@ -66,16 +66,28 @@ export function normalizeDaily(raw, now = Date.now()) {
   };
 }
 
-const ENT = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&apos;': "'", '&nbsp;': ' ' };
+const ENT = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+  le: '≤', ge: '≥', ne: '≠', times: '×', divide: '÷', plusmn: '±', minus: '−', hellip: '…', ndash: '–', mdash: '—',
+  rarr: '→', larr: '←', harr: '↔', sum: 'Σ', prod: 'Π', infin: '∞', pi: 'π', alpha: 'α', beta: 'β', gamma: 'γ', theta: 'θ', lambda: 'λ', mu: 'μ', sigma: 'σ', omega: 'ω',
+  asymp: '≈', equiv: '≡', radic: '√', middot: '·', laquo: '«', raquo: '»', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', deg: '°', micro: 'µ',
+};
+const decodeEntities = (t) => t
+  .replace(/&#x([0-9a-f]+);/gi, (m, h) => { const n = parseInt(h, 16); return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m; })
+  .replace(/&#(\d+);/g, (m, d) => { const n = Number(d); return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m; })
+  .replace(/&([a-z]+);/gi, (m, name) => (Object.hasOwn(ENT, name) ? ENT[name] : Object.hasOwn(ENT, name.toLowerCase()) ? ENT[name.toLowerCase()] : m));
+const script = (open, mark) => (_, inner) => { const t = inner.replace(/<[^>]+>/g, ''); return t ? (/^[A-Za-z0-9]+$/.test(t) ? `${mark}${t}` : `${mark}(${t})`) : ''; };
+
+/** HTML → readable plain text. Keeps maths readable (10<sup>5</sup> → 10^5, a<sub>i</sub> → a_i), decodes entities ONCE, after tags are gone. */
 export function htmlToText(html) {
   if (typeof html !== 'string') return null;
-  return html
+  const t = html
     .replace(/<\s*(script|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*sup[^>]*>([\s\S]*?)<\s*\/\s*sup\s*>/gi, script('sup', '^'))
+    .replace(/<\s*sub[^>]*>([\s\S]*?)<\s*\/\s*sub\s*>/gi, script('sub', '_'))
     .replace(/<\s*br\s*\/?>/gi, '\n').replace(/<\s*\/\s*(p|div|li|pre|h[1-6]|tr)\s*>/gi, '\n').replace(/<\s*li[^>]*>/gi, '• ')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (m) => ENT[m])
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    .replace(/<[^>]+>/g, '');
+  return decodeEntities(t).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 export function normalizeProblemDetail(raw) {

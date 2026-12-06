@@ -15,7 +15,7 @@ export function loadConfig(env = process.env) {
     ttl: {
       problems: int(env.TTL_PROBLEMS, 1800) * 1000, problem: int(env.TTL_PROBLEM, 21600) * 1000,
       profile: int(env.TTL_PROFILE, 300) * 1000, daily: int(env.TTL_DAILY, 300) * 1000, catalog: int(env.TTL_CATALOG, 21600) * 1000,
-      stale: int(env.STALE_IF_ERROR, 86400) * 1000,
+      stale: int(env.STALE_IF_ERROR, 86400) * 1000, freshMinAge: int(env.FRESH_MIN_AGE_SEC, 8) * 1000,
     },
     catalog: { warmOnStart: bool(env.CATALOG_WARM_ON_START, false), concurrency: Math.max(1, int(env.CATALOG_CONCURRENCY, 3)), waitMs: int(env.CATALOG_WAIT_MS, 20000), file: env.CATALOG_FILE || null },
   };

@@ -16,11 +16,11 @@
 
 GeeksforGeeks has no official public API. `alpha-gfg-api` wraps GFG's internal JSON endpoints into a clean, reliable REST API so you can build:
 
-- **Developer portfolios & coding trackers** (pull solved counts, scores, and POTD streaks)
-- **DSA prep apps & random problem pickers** (filter by `basic | easy | medium | hard`, topic, or company)
+- **Developer portfolios & coding trackers** (pull solved counts, scores, and POTD streaks — with `?fresh=1` when polling for new solves)
+- **DSA prep apps & random problem pickers** (filter by `basic | easy | medium | hard`, topic, or company, or fetch the whole catalog via `/catalog/problems`)
 - **Discord / Slack / Telegram bots** (post today's Problem of the Day with `/daily`)
 
-Built for production reliability: **1 runtime dependency** (`express`), TTL cache with **stale-if-error** fallback, single-flight deduplication, bounded upstream concurrency, bot-protection detection, CORS, ETag/304, and interactive **Swagger UI**.
+Built for production reliability: **1 runtime dependency** (`express`), TTL cache with **stale-if-error** fallback, single-flight deduplication, bounded upstream concurrency, bot-protection detection, CORS, ETag/304, and interactive **Swagger UI**. See [CHANGELOG.md](CHANGELOG.md) for v0.2.0 updates.
 
 > Not affiliated with GeeksforGeeks. Upstream endpoints are undocumented and can change or rate-limit — this API fails loudly with structured error codes (see [Errors](#errors)) and serves cached stale data when GFG is down.
 
@@ -36,7 +36,7 @@ https://gfg-api-ibcb.onrender.com
 - **OpenAPI 3.0 Spec:** https://gfg-api-ibcb.onrender.com/openapi.json
 - **Health Check:** https://gfg-api-ibcb.onrender.com/health
 
-> *Note:* The live demo runs on Render's free tier and sleeps after inactivity (expect a 15–30 s cold start on the first request). For your own app, [deploy your own instance in 1 click](#self-host-in-1-click).
+> *Note (Cold starts on free hosting):* Free tiers sleep after ~15 min idle; the in-memory catalog is rebuilt on wake (≈100 requests, ≈15 s on Render). Set `CATALOG_WARM_ON_START=true`, and ping `/health` every ~10 min from an uptime monitor if you want it always warm. For your own app, [deploy your own instance in 1 click](#self-host-in-1-click).
 
 ---
 
@@ -45,6 +45,8 @@ https://gfg-api-ibcb.onrender.com
 Click any **Demo** link to see the live JSON response immediately.
 
 ### 👤 User Profile & Stats
+All user endpoints support `?fresh=1` to bypass the cache (rate-guarded by `FRESH_MIN_AGE_SEC`, default `8` s, returns `Cache-Control: no-store`).
+
 | Endpoint | Description | Status | Demo |
 |---|---|---|---|
 | `/users/:handle` | Name, score, total solved, institute rank, POTD streaks | stable | [`/users/gfg`](https://gfg-api-ibcb.onrender.com/users/gfg) |
@@ -57,7 +59,7 @@ Click any **Demo** link to see the live JSON response immediately.
 |---|---|---|---|
 | `/daily` | Today's Problem of the Day (`remainingSeconds`, `expiresAt`, tags) | stable | [`/daily`](https://gfg-api-ibcb.onrender.com/daily) |
 | `/problems` | Filtered, paged list (`?page&difficulty&topics&companies&sortBy`) | stable | [`/problems?difficulty=easy&page=1`](https://gfg-api-ibcb.onrender.com/problems?difficulty=easy&page=1) |
-| `/problems/:slug` | Statement (HTML + plain text), constraints, starter code per language | stable | [`/problems/missing-number-in-array1416`](https://gfg-api-ibcb.onrender.com/problems/missing-number-in-array1416) |
+| `/problems/:slug` | Statement (HTML + plain text with decoded entities & `10^5`/`a_i` formatting), constraints, starter code | stable | [`/problems/missing-number-in-array1416`](https://gfg-api-ibcb.onrender.com/problems/missing-number-in-array1416) |
 | `/random` | Random problem matching filters (`?difficulty&topics&companies`) | stable | [`/random?difficulty=medium`](https://gfg-api-ibcb.onrender.com/random?difficulty=medium) |
 
 ### 🔍 Search, Topics & Companies
@@ -66,6 +68,7 @@ Click any **Demo** link to see the live JSON response immediately.
 | `/search` | Search in-memory catalog (`?q&difficulty&topics&companies&page&limit`) | stable* | [`/search?q=graph&limit=5`](https://gfg-api-ibcb.onrender.com/search?q=graph&limit=5) |
 | `/topics` | All topic tags with problem counts | stable* | [`/topics`](https://gfg-api-ibcb.onrender.com/topics) |
 | `/companies` | All company tags with problem counts | stable* | [`/companies`](https://gfg-api-ibcb.onrender.com/companies) |
+| `/catalog/problems` | The **whole** catalog (~2.9k problems) in one gzip + ETag/304 payload for local filtering | stable* | [`/catalog/problems`](https://gfg-api-ibcb.onrender.com/catalog/problems) |
 | `/catalog/status` | Catalog build state (`idle \| warming \| ready \| partial \| error`) | stable | [`/catalog/status`](https://gfg-api-ibcb.onrender.com/catalog/status) |
 
 \* GFG has no search/topic/company-list endpoint, so these are served from an in-memory index crawled from the public list (~100 requests, refreshed every 6 h). While warming, they return `503 CATALOG_WARMING` with `Retry-After`. Set `CATALOG_WARM_ON_START=true` to warm on boot and `CATALOG_FILE=./catalog.json` to persist across restarts.
@@ -125,7 +128,7 @@ git clone https://github.com/PranshuPujara/alpha-gfg-api.git
 cd alpha-gfg-api
 npm install
 npm start                  # http://localhost:3002 (Swagger UI at /docs)
-npm test                   # 50 tests, no network needed (local fake GFG)
+npm test                   # 57 tests, no network needed (local fake GFG)
 npm run smoke              # LIVE check against real GeeksforGeeks
 ```
 
@@ -152,10 +155,10 @@ When GFG fails but a cached answer exists within `STALE_IF_ERROR` (default 24 h)
 ---
 
 ## Configuration
-See [`.env.example`](.env.example) for all options: `PORT`, `TRUST_PROXY`, `RATE_LIMIT_PER_MIN`, upstream timeouts/retries/concurrency, per-resource TTLs, and catalog settings.
+See [`.env.example`](.env.example) for all options: `PORT`, `TRUST_PROXY`, `RATE_LIMIT_PER_MIN`, `FRESH_MIN_AGE_SEC`, upstream timeouts/retries/concurrency, per-resource TTLs, and catalog settings.
 
 ## What is verified
-- **50 automated unit & integration tests (`npm test`):** normalizers, cache semantics, validation, retries/timeouts/HTML-block handling, rate limiting, ETag/304, and OpenAPI ↔ route parity against a local fake GFG.
+- **57 automated unit & integration tests (`npm test`):** normalizers (incl. HTML entities & `<sup>`/`<sub>`), cache semantics, validation, retries/timeouts/HTML-block handling, rate limiting, ETag/304, gzip `/catalog/problems`, `?fresh=1` rate-guarding, and OpenAPI ↔ route parity against a local fake GFG.
 - **13 live smoke checks (`npm run smoke`, verified 2026-12-04 locally & on Render):** all routes including `/daily`, `/problems`, `/problems/:slug`, `/random`, `/users/:handle`, `/users/:handle/streak`, `/users/:handle/solved`, `/users/:handle/stats`, `/search`, `/topics`, and `/companies`.
 - **Note:** `/users/:handle/solved` and `/stats` remain flagged `experimental: true` because the underlying GFG `POST` response nesting can vary across accounts. No POTD history or contest rating endpoints exist publicly on GFG.
 

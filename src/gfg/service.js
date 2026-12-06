@@ -1,3 +1,4 @@
+import zlib from 'node:zlib';
 import { Cache, withTtl } from '../http/cache.js';
 import { E } from '../errors.js';
 import { endpoints } from './endpoints.js';
@@ -15,7 +16,7 @@ export class GfgService {
     });
   }
 
-  _wrap(key, ttl, loader) { return this.cache.wrap(key, { ttl, stale: this.cfg.ttl.stale }, loader); }
+  _wrap(key, ttl, loader, { fresh = false } = {}) { return this.cache.wrap(key, { ttl, stale: this.cfg.ttl.stale, force: fresh, minAge: this.cfg.ttl.freshMinAge }, loader); }
 
   async fetchProblemsPage({ page = 1, sortBy = 'submissions', difficulty = [], topics = [], companies = [] }) {
     const { data } = await this.up.json(this.url.problems({ page, sortBy, difficulty, topics, companies }), { passStatus: [404] });
@@ -60,30 +61,30 @@ export class GfgService {
     return { data: { ...pick, matched: f.total }, cache: first.cache };
   }
 
-  async _profile(handle) {
+  async _profile(handle, opts) {
     const r = await this._wrap(`user|${handle.toLowerCase()}`, this.cfg.ttl.profile, async () => {
       const { status, data } = await this.up.json(this.url.profile(handle), { passStatus: [400, 404] });
       if (status === 404 || status === 400) throw E.userNotFound(handle);
       return normalizeProfile(data, handle);
-    });
+    }, opts);
     return r;
   }
-  async user(handle) { const r = await this._profile(handle); return { data: r.value, cache: r.cache }; }
-  async streak(handle) {
-    const r = await this._profile(handle);
+  async user(handle, opts) { const r = await this._profile(handle, opts); return { data: r.value, cache: r.cache }; }
+  async streak(handle, opts) {
+    const r = await this._profile(handle, opts);
     return { data: { handle, ...r.value.streak, potdCorrectSubmissions: r.value.potdCorrectSubmissions }, cache: r.cache };
   }
 
-  async _solved(handle) {
+  async _solved(handle, opts) {
     return this._wrap(`solved|${handle.toLowerCase()}`, this.cfg.ttl.profile, async () => {
       const { status, data } = await this.up.json(this.url.submissions(), { method: 'POST', body: { handle, requestType: '', year: '', month: '' }, passStatus: [400, 404, 422] });
       if (status === 404) throw E.userNotFound(handle);
       if (status === 400 || status === 422) throw E.schema(`submissions endpoint rejected the request (HTTP ${status})`, { status });
       return extractSolved(data, handle);
-    });
+    }, opts);
   }
-  async solved(handle, { limit = null, difficulty = [] } = {}) {
-    const r = await this._solved(handle);
+  async solved(handle, { fresh = false, limit = null, difficulty = [] } = {}) {
+    const r = await this._solved(handle, { fresh });
     let problems = r.value.problems;
     if (difficulty.length) {
       const want = new Set(difficulty.map((c) => difficultyOf(null, c)).filter(Boolean));
@@ -95,10 +96,10 @@ export class GfgService {
   }
 
   /** profile + (best-effort) solved-by-difficulty. The experimental half failing must not break the stable half. */
-  async stats(handle) {
-    const prof = await this._profile(handle);
+  async stats(handle, opts) {
+    const prof = await this._profile(handle, opts);
     const out = { handle, totalSolved: prof.value.totalSolved, score: prof.value.score, monthlyScore: prof.value.monthlyScore, instituteRank: prof.value.instituteRank, streak: prof.value.streak, solvedByDifficulty: null, warnings: [] };
-    try { const s = await this._solved(handle); out.solvedByDifficulty = s.value.byDifficulty; }
+    try { const s = await this._solved(handle, opts); out.solvedByDifficulty = s.value.byDifficulty; }
     catch (err) { if (err.code === 'USER_NOT_FOUND') throw err; out.warnings.push(`solvedByDifficulty unavailable: ${err.code || 'ERROR'}`); }
     return { data: out, cache: prof.cache, meta: { experimental: true } };
   }
@@ -106,6 +107,17 @@ export class GfgService {
   async search(params) { await this.catalog.ensure(this.cfg.catalog.waitMs); return { data: this.catalog.search(params), cache: 'HIT', meta: { catalog: this.catalog.status().state } }; }
   async topics() { await this.catalog.ensure(this.cfg.catalog.waitMs); return { data: { partial: this.catalog.partial, topics: this.catalog.facet('topics') }, cache: 'HIT' }; }
   async companies() { await this.catalog.ensure(this.cfg.catalog.waitMs); return { data: { partial: this.catalog.partial, companies: this.catalog.facet('companies') }, cache: 'HIT' }; }
+  /** the whole catalog in one payload (for apps that filter locally). Also returns a version tag for ETag/304. */
+  async catalogProblems() {
+    await this.catalog.ensure(this.cfg.catalog.waitMs);
+    const st = this.catalog.status();
+    return { partial: this.catalog.partial, builtAt: st.builtAt, count: this.catalog.items.length, problems: this.catalog.items };
+  }
+  catalogJson(c) {
+    const key = `${c.builtAt}|${c.count}|${c.partial}`;
+    if (this._cj?.key !== key) { const raw = Buffer.from(JSON.stringify({ data: { partial: c.partial, builtAt: c.builtAt, count: c.count, problems: c.problems } })); this._cj = { key, raw, gz: zlib.gzipSync(raw, { level: 6 }) }; }
+    return this._cj;
+  }
   catalogStatus() { return { data: { ...this.catalog.status(), difficulty: this.catalog.hasData ? this.catalog.difficultyCounts() : null } , cache: 'HIT' }; }
   async probeUpstream() {                                                           // bypasses the cache: "is GFG reachable right now?"
     const t = this.now();

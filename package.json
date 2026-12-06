@@ -1,6 +1,6 @@
 {
   "name": "gfg-api",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Unofficial, self-hostable REST API for GeeksforGeeks: problems, problem of the day, filters, user profiles, search, random picks.",
   "type": "module",
   "main": "src/server.js",

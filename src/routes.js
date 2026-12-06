@@ -1,4 +1,4 @@
-import { intParam, enumParam, handleParam, slugParam, queryText, problemFilters, difficultyParam } from './validate.js';
+import { intParam, enumParam, handleParam, slugParam, queryText, problemFilters, boolParam, difficultyParam } from './validate.js';
 
 const P = {
   page: { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 1000, default: 1 }, description: 'Page number (GFG pages hold ~30 problems).' },
@@ -11,6 +11,7 @@ const P = {
   limit: { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50, default: 20 } },
   solvedLimit: { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 500 }, description: 'Optional max number of solved problems to return.' },
   handle: { name: 'handle', in: 'path', required: true, schema: { type: 'string' }, example: 'gfg' },
+  fresh: { name: 'fresh', in: 'query', schema: { type: 'string', enum: ['1', 'true'] }, description: 'Bypass the cache (rate-guarded: a copy younger than FRESH_MIN_AGE_SEC, default 8 s, is still served). For polling "did they just solve it?".' },
   slug: { name: 'slug', in: 'path', required: true, schema: { type: 'string' }, example: 'subarray-with-given-sum-1587115621' },
 };
 
@@ -26,11 +27,22 @@ export function buildRoutes(svc) {
       handler: ({ query: q }) => svc.search({ q: q.q === undefined ? undefined : queryText(q.q), ...problemFilters(q), page: intParam(q.page, { name: 'page', min: 1, max: 1000, def: 1 }), limit: intParam(q.limit, { name: 'limit', min: 1, max: 50, def: 20 }) }) },
     { path: '/topics', tag: 'Catalog', summary: 'All topics with problem counts', cc: 600, handler: () => svc.topics() },
     { path: '/companies', tag: 'Catalog', summary: 'All company tags with problem counts', cc: 600, handler: () => svc.companies() },
+    { path: '/catalog/problems', tag: 'Catalog', summary: 'The whole catalog in one gzip-able payload (~2.9k problems) with ETag; for apps that filter locally', cc: 600, custom: true,
+      handler: async (req, res) => {
+        const c = await svc.catalogProblems();
+        const etag = `W/"cat-${c.builtAt}-${c.count}-${c.partial ? 'p' : 'f'}"`;
+        res.setHeader('ETag', etag); res.setHeader('Cache-Control', 'public, max-age=600, stale-while-revalidate=1200'); res.setHeader('X-Cache', 'HIT'); res.setHeader('Vary', 'Accept-Encoding');
+        if (req.get('if-none-match') === etag) return res.status(304).end();
+        const body = svc.catalogJson(c);                                  // serialised (and gzipped) once per catalog build
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        if (/\bgzip\b/.test(req.get('accept-encoding') || '')) { res.setHeader('Content-Encoding', 'gzip'); return res.end(body.gz); }
+        res.end(body.raw);
+      } },
     { path: '/catalog/status', tag: 'Catalog', summary: 'State of the in-memory catalog (warming/ready/partial)', cc: 0, handler: () => svc.catalogStatus() },
-    { path: '/users/:handle', tag: 'Users', summary: 'Public profile: score, solved count, streaks, institute', cc: 60, params: [P.handle], handler: ({ params }) => svc.user(handleParam(params.handle)) },
-    { path: '/users/:handle/streak', tag: 'Users', summary: 'POTD streaks only', cc: 60, params: [P.handle], handler: ({ params }) => svc.streak(handleParam(params.handle)) },
-    { path: '/users/:handle/solved', tag: 'Users', experimental: true, summary: 'EXPERIMENTAL – problems the user solved (upstream shape unverified)', cc: 60, params: [P.handle, P.solvedLimit, P.difficulty],
-      handler: ({ params, query: q }) => svc.solved(handleParam(params.handle), { limit: q.limit === undefined || q.limit === '' ? null : intParam(q.limit, { name: 'limit', min: 1, max: 500 }), difficulty: difficultyParam(q.difficulty) }) },
-    { path: '/users/:handle/stats', tag: 'Users', experimental: true, summary: 'EXPERIMENTAL – profile + solved-by-difficulty (degrades gracefully)', cc: 60, params: [P.handle], handler: ({ params }) => svc.stats(handleParam(params.handle)) },
+    { path: '/users/:handle', tag: 'Users', summary: 'Public profile: score, solved count, streaks, institute', cc: 60, params: [P.handle, P.fresh], handler: ({ params, query }) => svc.user(handleParam(params.handle), { fresh: boolParam(query.fresh) }) },
+    { path: '/users/:handle/streak', tag: 'Users', summary: 'POTD streaks only', cc: 60, params: [P.handle, P.fresh], handler: ({ params, query }) => svc.streak(handleParam(params.handle), { fresh: boolParam(query.fresh) }) },
+    { path: '/users/:handle/solved', tag: 'Users', experimental: true, summary: 'EXPERIMENTAL – problems the user solved (shape confirmed live for one account; still treat as experimental)', cc: 60, params: [P.handle, P.fresh, P.solvedLimit, P.difficulty],
+      handler: ({ params, query: q }) => svc.solved(handleParam(params.handle), { fresh: boolParam(q.fresh), limit: q.limit === undefined || q.limit === '' ? null : intParam(q.limit, { name: 'limit', min: 1, max: 500 }), difficulty: difficultyParam(q.difficulty) }) },
+    { path: '/users/:handle/stats', tag: 'Users', experimental: true, summary: 'EXPERIMENTAL – profile + solved-by-difficulty (degrades gracefully)', cc: 60, params: [P.handle, P.fresh], handler: ({ params, query }) => svc.stats(handleParam(params.handle), { fresh: boolParam(query.fresh) }) },
   ];
 }
