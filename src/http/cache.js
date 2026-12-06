@@ -5,15 +5,16 @@ export class Cache {
   _touch(key, entry) { this.map.delete(key); this.map.set(key, entry); if (this.map.size > this.max) this.map.delete(this.map.keys().next().value); }
 
   /** @returns {Promise<{value:any, cache:'HIT'|'MISS'|'STALE'}>} */
-  async wrap(key, { ttl, stale = 0 }, loader) {
+  async wrap(key, { ttl, stale = 0, force = false, minAge = 0 }, loader) {
     const t = this.now(), e = this.map.get(key);
-    if (e && t < e.freshUntil) { this._touch(key, e); return { value: e.value, cache: 'HIT' }; }
+    // `force` = caller wants a fresh copy now; still honoured only if the cached copy is older than `minAge` (abuse guard)
+    if (e && t < e.freshUntil && (!force || t - e.storedAt < minAge)) { this._touch(key, e); return { value: e.value, cache: 'HIT' }; }
     if (this.inflight.has(key)) return this.inflight.get(key);
     const p = (async () => {
       try {
         const { value, ttl: own } = normalizeLoaded(await loader(), ttl);
         const at = this.now();
-        this._touch(key, { value, freshUntil: at + own, staleUntil: at + own + stale });
+        this._touch(key, { value, storedAt: at, freshUntil: at + own, staleUntil: at + own + stale });
         return { value, cache: 'MISS' };
       } catch (err) {
         if (e && this.now() < e.staleUntil) return { value: e.value, cache: 'STALE' };     // serve yesterday's answer rather than an error

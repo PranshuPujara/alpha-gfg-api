@@ -5,7 +5,7 @@ import { rateLimit } from './http/ratelimit.js';
 import { buildRoutes } from './routes.js';
 import { buildOpenApi } from './openapi.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 export function createApp({ config, service, log = () => {}, startedAt = Date.now() }) {
   const app = express();
@@ -57,10 +57,11 @@ export function createApp({ config, service, log = () => {}, startedAt = Date.no
 
   const limiter = rateLimit({ perMin: config.rateLimitPerMin });
   for (const r of routes) {
+    if (r.custom) { app.get(r.path, limiter, (req, res) => r.handler(req, res)); continue; }   // handler owns the response (raw/gzip/304)
     app.get(r.path, limiter, async (req, res) => {
       const out = await r.handler(req);                                       // Express 5 forwards rejections to the error handler
       res.setHeader('X-Cache', out.cache ?? 'MISS');
-      res.setHeader('Cache-Control', r.cc && out.cache !== 'STALE' ? `public, max-age=${r.cc}, stale-while-revalidate=${r.cc * 2}` : 'no-store');
+      res.setHeader('Cache-Control', r.cc && out.cache !== 'STALE' && req.query.fresh === undefined ? `public, max-age=${r.cc}, stale-while-revalidate=${r.cc * 2}` : 'no-store');
       // request id / cache status travel in headers (X-Request-Id, X-Cache) so the body stays byte-identical for identical data → ETag / 304 work
       res.json(out.meta ? { data: out.data, meta: out.meta } : { data: out.data });
     });

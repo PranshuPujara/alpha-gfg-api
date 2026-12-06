@@ -61,3 +61,12 @@ export function problemFilters(q) {
     companies: listParam(q.companies ?? q.company, 'companies'),
   };
 }
+
+export function boolParam(v) {
+  if (v === undefined || v === '') return false;
+  if (Array.isArray(v)) throw E.invalid('Boolean parameter given more than once.');
+  const k = String(v).toLowerCase();
+  if (['1', 'true'].includes(k)) return true;
+  if (['0', 'false'].includes(k)) return false;
+  throw E.invalid('Expected 1/true or 0/false.', { value: v });
+}

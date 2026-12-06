@@ -1,7 +1,7 @@
 const ERR = { type: 'object', properties: { error: { type: 'object', required: ['code', 'message', 'status', 'requestId'], properties: { code: { type: 'string', example: 'USER_NOT_FOUND' }, message: { type: 'string' }, status: { type: 'integer' }, requestId: { type: 'string' }, details: {} } } } };
 const CODES = ['INVALID_PARAMETER 400', 'USER_NOT_FOUND / PROBLEM_NOT_FOUND / NO_MATCH 404', 'RATE_LIMITED 429', 'UPSTREAM_ERROR / UPSTREAM_BLOCKED / UPSTREAM_SCHEMA 502', 'UPSTREAM_RATE_LIMITED / CATALOG_WARMING 503', 'UPSTREAM_TIMEOUT 504'];
 
-export function buildOpenApi(routes, { version = '0.1.0', serverUrl } = {}) {
+export function buildOpenApi(routes, { version = '0.2.0', serverUrl } = {}) {
   const paths = {};
   for (const r of routes) {
     const oa = r.path.replace(/:(\w+)/g, '{$1}');
